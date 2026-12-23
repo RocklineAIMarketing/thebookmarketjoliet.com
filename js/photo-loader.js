@@ -1,5 +1,5 @@
 (function () {
-  const SHEET_CSV_URL = "PASTE_BOOK_MARKET_PUBLISHED_CSV_LINK_HERE";
+  const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/1S7pWMCIsPIg6JbU_2A0aQkXmYSVgsAG_9Hqb7Z10rEs/gviz/tq?tqx=out:csv";
 
   // Tag the existing photos with spot names, so the HTML needs no attribute edits.
   // Each current image stays in place until the sheet has a link for its spot.
@@ -51,6 +51,22 @@
     return rows;
   }
 
+  // Swap an image only after the new one loads, so a bad link never leaves a broken photo.
+  function swapPhoto(el, url, spot) {
+    const test = new Image();
+    test.onload = () => {
+      if (el.tagName === "IMG") {
+        el.src = url;
+      } else {
+        el.style.backgroundImage = `url("${url}")`;
+      }
+    };
+    test.onerror = () => {
+      console.warn(`Photo loader: could not load "${spot}". Check that the Drive file is shared with anyone with the link.`, url);
+    };
+    test.src = url;
+  }
+
   fetch(SHEET_CSV_URL)
     .then((res) => {
       if (!res.ok) throw new Error(`Sheet fetch failed: ${res.status}`);
@@ -63,7 +79,10 @@
       const header = rows[0].map((h) => h.trim().toLowerCase());
       const spotIdx = header.indexOf("spot");
       const linkIdx = header.indexOf("photo link");
-      if (spotIdx === -1 || linkIdx === -1) return;
+      if (spotIdx === -1 || linkIdx === -1) {
+        console.warn('Photo loader: sheet needs "Spot" and "Photo Link" headers. Found:', header);
+        return;
+      }
 
       const photoMap = {};
       for (let i = 1; i < rows.length; i++) {
@@ -73,14 +92,10 @@
       }
 
       document.querySelectorAll("[data-photo-spot]").forEach((el) => {
-        const url = photoMap[el.getAttribute("data-photo-spot")];
-        if (!url) return;
-        if (el.tagName === "IMG") {
-          el.src = url;
-        } else {
-          el.style.backgroundImage = `url("${url}")`;
-        }
+        const spot = el.getAttribute("data-photo-spot");
+        const url = photoMap[spot];
+        if (url) swapPhoto(el, url, spot);
       });
     })
-    .catch(() => {});
+    .catch((err) => console.error("Photo loader:", err));
 })();
